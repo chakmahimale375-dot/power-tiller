@@ -586,6 +586,8 @@ function register(){
  let done='';try{done=localStorage.getItem(KEY+'-reg')||''}catch(e){return}
  const hero=`<div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="#1d3fbf" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M45 58L72 14h16M55 60L86 28h9M63 29l12 10"/><path d="M14 58h46v10H14z" fill="#1d3fbf"/><path d="M22 40h26v18H22z" fill="#2b2f36" stroke="#2b2f36"/><path d="M16 36v22M16 36h18"/><g stroke="#222"><circle cx="30" cy="80" r="6"/><path d="M30 68v24M18 80h24M22 72l16 16M38 72L22 88"/><circle cx="66" cy="82" r="10"/></g></svg></div><h1>পাওয়ার টিলার হিসাব</h1><div class="orn">✦</div><p>জমি চাষ, জমা ও বাকির ডিজিটাল খাতা</p>`;
  const ss=(k,v)=>{try{return v===undefined?sessionStorage.getItem(k):sessionStorage.setItem(k,v)}catch(e){return null}};
+ const known=()=>{try{const i=JSON.parse(localStorage.getItem(KEY+'-info'))||{};if(!(i.owner&&i.phone))return false;localStorage.setItem(KEY+'-reg','1');return true}catch(e){return false}};
+ if(!done&&known())done='1';
  if(done&&ss('tiller-open'))return;
  const box=document.createElement('div');box.className='done mid';document.body.append(box);
  const show=h=>box.innerHTML=`<div>${h}</div>`;
@@ -615,11 +617,11 @@ function register(){
  show(`${hero}<button class="btn wide gold">ব্যবসা শুরু করুন</button>`);
  box.classList.add('welcome');
  if(done)box.querySelector('p:last-of-type').textContent='স্বাগতম, '+(info.owner||'');
- const next=()=>{box.style.display='';step2()};
+ const next=()=>{if(known())return box.remove();box.style.display='';step2()};
  box.querySelector('button').onclick=()=>{
   ss('tiller-open','1');
   if(done)return box.remove();
-  if(localStorage.getItem('tiller-uid'))return step2();
+  if(localStorage.getItem('tiller-uid'))return next();
   box.style.display='none';window.tillerReady=next;
  };
  if(!done&&ss('tiller-open')&&localStorage.getItem('tiller-uid'))step2();
