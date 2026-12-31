@@ -193,9 +193,11 @@ let kani=40;
 try{kani=+localStorage.getItem(KEY+'-kani')||40}catch(e){}
 const paidAll=()=>data.reduce((t,x)=>t+x.list.reduce((s,e)=>s+(e.paid||0),0),0);
 const spentAll=()=>costs.reduce((t,c)=>t+c.amt,0);
+const gave=c=>c.paid??c.amt;
+const cashSpent=()=>costs.reduce((t,c)=>t+gave(c),0);
 function renderCash(){
- const inn=paidAll(),out=spentAll(),left=inn-out;
- const rows=data.flatMap(x=>x.list.map((e,i)=>[e.date,x.name+' জমা','+৳'+tk(e.paid||0),`f|${x.id}|${i}`,e.paid]).filter(r=>r[4])).concat(costs.map((c,i)=>[c.date,c.kind+' খরচ','−৳'+tk(c.amt),`c|${i}`]));
+ const inn=paidAll(),out=cashSpent(),left=inn-out;
+ const rows=data.flatMap(x=>x.list.map((e,i)=>[e.date,x.name+' জমা','+৳'+tk(e.paid||0),`f|${x.id}|${i}`,e.paid]).filter(r=>r[4])).concat(costs.map((c,i)=>[c.date,c.kind+' খরচ','−৳'+tk(gave(c)),`c|${i}`]));
  app.innerHTML=`<h1>ক্যাশবাক্স</h1><div class="total">হাতে নগদ<b>${left<0?'−':''}৳${tk(Math.abs(left))}</b></div><p>মোট জমা ৳${tk(inn)}<br>মোট খরচ ৳${tk(out)}</p>
  ${rows.map(r=>`<button class="row" data-e="${r[3]}"><span>${esc(r[1])}<small>${esc(r[0])}</small></span><b>${r[2]} ›</b></button>`).join('')||'<p>কৃষকের জমা বা খরচ যোগ করলে এখানে দেখা যাবে।</p>'}`;
 }
@@ -247,6 +249,11 @@ let folder=null;
 const FOLDERS=['ডিজেল/মোবিল','মেরামত খরচ','চালকের মজুরি','অন্যান্য খরচ'];
 const folderOf=k=>({'তেল':FOLDERS[0],'মবিল':FOLDERS[0],'মেরামত':FOLDERS[1],'ড্রাইভারের মজুরি':FOLDERS[2],'অন্যান্য':FOLDERS[3]})[k]||(FOLDERS.includes(k)?k:FOLDERS[3]);
 const sum=a=>a.reduce((t,c)=>t+c.amt,0);
+function wageBox(l){
+ const t=sum(l),g=l.reduce((a,c)=>a+gave(c),0);
+ return `<div class="card"><div class="row"><span>মোট মজুরি</span><b>৳${tk(t)}</b></div><div class="row"><span>দিলাম</span><b>৳${tk(g)}</b></div><div class="row"><span>${g>t?'অগ্রিম':'আর পাবে'}</span><b class="due">৳${tk(Math.abs(t-g))}</b></div></div>
+ <form id="wpay"><label>বকেয়া বা অগ্রিম টাকা দিন<input name="g" inputmode="decimal" required></label><button class="btn">টাকা দিলাম</button></form>`;
+}
 function renderCost(){
  if(!folder){
   const bill=data.reduce((t,x)=>t+x.list.reduce((s,e)=>s+(e.bill||0),0),0),spent=sum(costs);
@@ -255,8 +262,9 @@ function renderCost(){
  }
  const list=costs.map((c,i)=>[c,i]).filter(([c])=>folderOf(c.kind)===folder);
  app.innerHTML=`<button class="plain" data-a="fback">পিছনে</button><h2>${folder}</h2><div class="total">মোট<b>৳${tk(sum(list.map(x=>x[0])))}</b></div><p>${folder===FOLDERS[0]?['ডিজেল','মোবিল'].map(n=>`মোট ${n}: ${bn(list.reduce((t,[c])=>t+(c.fuel===n?c.litre:0),0))} লিটার`).join('<br>'):''}</p><p>${msg}</p>
- <form id="cost"><input type="hidden" name="k" value="${folder}"><label>তারিখ<input type="date" name="dt" value="${isoToday()}" required></label>${folder===FOLDERS[0]?`<label>তেলের ধরন<select name="fuel"><option>ডিজেল</option><option>মোবিল</option></select></label><label>কত লিটার<input name="l" inputmode="decimal" required></label><label>প্রতি লিটারের দাম<input name="pr" inputmode="decimal" required></label>`:''}${folder===FOLDERS[2]?`<label>কত দিন<input name="days" inputmode="decimal" value="1" required></label><label>দৈনিক মজুরি<input name="wr" inputmode="decimal" value="${costs.filter(c=>c.rate).pop()?.rate||''}" required></label>`:''}<label>টাকা<input name="m" inputmode="decimal" required ${folder===FOLDERS[0]||folder===FOLDERS[2]?'readonly placeholder="অটো হিসাব হবে"':''} value="${folder===FOLDERS[2]?costs.filter(c=>c.rate).pop()?.rate||'':''}"></label>${folder===FOLDERS[2]?'':'<label>বিবরণ (না দিলেও চলবে)<input name="d"></label>'}<button class="btn">খরচ যোগ করুন</button></form>
- ${list.sort((a,b)=>(b[0].iso||'').localeCompare(a[0].iso||'')||b[1]-a[1]).map(([c,i])=>`<button class="row" data-e="c|${i}"><span>৳${tk(c.amt)}<small>তারিখ: ${esc(c.date)}${c.litre?` · ${c.fuel} ${bn(c.litre)} লিটার × ৳${tk(c.price)}`:''} ${esc(c.note)}</small></span><b>›</b></button>`).join('')}`;
+ ${folder===FOLDERS[2]?wageBox(list.map(x=>x[0])):''}
+ <form id="cost"><input type="hidden" name="k" value="${folder}"><label>তারিখ<input type="date" name="dt" value="${isoToday()}" required></label>${folder===FOLDERS[0]?`<label>তেলের ধরন<select name="fuel"><option>ডিজেল</option><option>মোবিল</option></select></label><label>কত লিটার<input name="l" inputmode="decimal" required></label><label>প্রতি লিটারের দাম<input name="pr" inputmode="decimal" required></label>`:''}${folder===FOLDERS[2]?`<label>কত দিন<input name="days" inputmode="decimal" value="1" required></label><label>দৈনিক মজুরি<input name="wr" inputmode="decimal" value="${costs.filter(c=>c.rate).pop()?.rate||''}" required></label><label>আজ কত টাকা দিলাম<input name="given" inputmode="decimal" placeholder="খালি রাখলে পুরো টাকা"></label><p id="rest"></p>`:''}<label>টাকা<input name="m" inputmode="decimal" required ${folder===FOLDERS[0]||folder===FOLDERS[2]?'readonly placeholder="অটো হিসাব হবে"':''} value="${folder===FOLDERS[2]?costs.filter(c=>c.rate).pop()?.rate||'':''}"></label>${folder===FOLDERS[2]?'':'<label>বিবরণ (না দিলেও চলবে)<input name="d"></label>'}<button class="btn">খরচ যোগ করুন</button></form>
+ ${list.sort((a,b)=>(b[0].iso||'').localeCompare(a[0].iso||'')||b[1]-a[1]).map(([c,i])=>`<button class="row" data-e="c|${i}"><span>৳${tk(c.pay?c.paid:c.amt)}<small>তারিখ: ${esc(c.date)}${c.litre?` · ${c.fuel} ${bn(c.litre)} লিটার × ৳${tk(c.price)}`:''} ${esc(c.note)}${c.days||c.pay?` · দিলাম ৳${tk(gave(c))}`:''}</small></span><b>›</b></button>`).join('')}`;
 }
 const bn=n=>(Math.round(n*100)/100).toLocaleString('bn-BD');
 let opt={dec:false,sound:true,voice:true,nopin:true};
@@ -283,7 +291,7 @@ function render(){
 ['o','<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>','মোট টাকা','৳'+tk(data.reduce((t,x)=>t+x.list.reduce((s,e)=>s+(e.bill||0),0),0))],
 ['r','<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>','মোট খরচ','৳'+tk(spentAll())],
 ['r','<circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/>','মোট বাকি','৳'+tk(total)],
-['o','<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l2 3h4l2-3h5"/>','ক্যাশ/স্টক',(paidAll()<spentAll()?'−':'')+'৳'+tk(Math.abs(paidAll()-spentAll()))]
+['o','<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l2 3h4l2-3h5"/>','ক্যাশ/স্টক',(paidAll()<cashSpent()?'−':'')+'৳'+tk(Math.abs(paidAll()-cashSpent()))]
 ])}<p>${msg}</p>
   ${adding?`<form id="new"><label>কৃষকের নাম<input name="n" required></label><label>মোবাইল (না দিলেও চলবে)<input name="p" inputmode="tel"></label><div class="two"><label>জমি (শতক)<input name="a" inputmode="decimal"></label><label>রেট (প্রতি শতক)<input name="r" inputmode="decimal"></label></div><p id="nerr" class="due"></p><button class="btn">কৃষক সেভ করুন</button> <button type="button" class="plain" data-a="cancel">বাতিল</button></form>`:''}
   ${data.map(x=>`<button class="row" data-id="${x.id}"><span>${esc(x.name)}<small>${esc(x.phone)}</small></span><span class="due">${dueText(due(x))}</span></button>`).join('')||'<p>এখনো কোনো কৃষক নেই। নিচের “+ কৃষক যোগ” চাপুন।</p>'}
@@ -347,6 +355,7 @@ app.addEventListener('input',ev=>{
  const f=ev.target.form;if(!f||f.id!=='cost'||!(f.l||f.days))return;
  const t=f.l?num(f.l.value)*num(f.pr.value):num(f.days.value)*num(f.wr.value);
  f.m.value=t>0?Math.round(t*100)/100:'';
+ if(f.given){const g=f.given.value.trim()===''?t:num(f.given.value)||0;document.getElementById('rest').textContent=t>0?(g>t?'অগ্রিম ৳'+tk(g-t):'আর পাবে ৳'+tk(t-g)):''}
 });
 app.addEventListener('submit',ev=>{
  ev.preventDefault();const f=ev.target;msg='';
@@ -374,7 +383,7 @@ app.addEventListener('submit',ev=>{
   const m=num(f.m.value);
   if(!(m>0)){msg='খরচের টাকা সঠিক সংখ্যায় লিখুন।';return render()}
   const iso=f.dt.value,e={iso,date:new Date(iso+'T00:00').toLocaleDateString('bn-BD'),kind:f.k.value,amt:m,note:f.d?f.d.value.trim():''};
-  if(f.days){e.days=num(f.days.value);e.rate=num(f.wr.value);e.note=`${info.driver||''} ${bn(e.days)} দিন × ৳${tk(e.rate)}`}
+  if(f.days){const g=f.given.value.trim();e.paid=g===''?m:num(g)||0;e.days=num(f.days.value);e.rate=num(f.wr.value);e.note=`${info.driver||''} ${bn(e.days)} দিন × ৳${tk(e.rate)}`}
   if(f.l){e.fuel=f.fuel.value;e.litre=num(f.l.value);e.price=num(f.pr.value)}
   msg='';costs.push(e);saveCost();const bad=msg;render();
   if(!bad)notice('লেনদেনটি রেকর্ড করা হয়েছে।',null,[[e.kind,e.amt]],e.date);
@@ -430,7 +439,14 @@ function askPin(ok){
 }
 let approved=false;
 app.addEventListener('submit',ev=>{
+ if(ev.target.id!=='wpay')return;
+ ev.preventDefault();const v=num(ev.target.elements.g.value);if(!(v>0))return;
+ const save2=()=>{const iso=isoToday(),e={iso,date:today(),kind:FOLDERS[2],amt:0,paid:v,pay:true,note:'মজুরি পরিশোধ'};msg='';costs.push(e);saveCost();const bad=msg;render();if(!bad)notice('টাকা দেওয়া রেকর্ড করা হয়েছে।',null,[['দিলাম',v]],e.date)};
+ if(!opt.nopin&&getPin())askPin(save2);else save2();
+});
+app.addEventListener('submit',ev=>{
  const f=ev.target;
+ if(f.id==='wpay')return;
  if(f.id==='pinform'){
   ev.preventDefault();ev.stopImmediatePropagation();
   const err=t=>f.querySelector('.due').textContent=t,nw=en(f.elements.nw.value);
@@ -489,7 +505,8 @@ function openEdit(key){
  else{
   h=`<p>আগের তারিখ: ${esc(o.date)}</p>`+inp('dt','নতুন তারিখ (না দিলে আগেরটা থাকবে)','','d');
   if(o.litre)h+=inp('litre','লিটার',o.litre)+inp('price','প্রতি লিটারের দাম',o.price);
-  else if(o.days)h+=inp('days','কত দিন',o.days)+inp('rate','দৈনিক মজুরি',o.rate);
+  else if(o.days)h+=inp('days','কত দিন',o.days)+inp('rate','দৈনিক মজুরি',o.rate)+inp('paid','দিলাম',o.paid??o.amt);
+  else if(o.pay)h+=inp('paid','দিলাম',o.paid);
   else if(o.area)h+=inp('area','জমি (শতক)',o.area)+inp('rate','রেট',o.rate);
   else if(o.paid)h+=inp('paid','জমা টাকা',o.paid);
   else h+=inp('amt','টাকা',o.amt);
@@ -516,6 +533,7 @@ function openEdit(key){
    const n=el.name,v=el.value.trim();
    if(n==='dt'){if(v){up.iso=v;up.date=new Date(v+'T00:00').toLocaleDateString('bn-BD')}}
    else if(['name','phone','note'].includes(n))up[n]=v;
+   else if(n==='paid'&&o.days)up[n]=num(v)||0;
    else{up[n]=num(v);if(!(up[n]>0)){form.querySelector('.due').textContent='সঠিক সংখ্যা লিখুন।';return}}
   }
   if(t==='p'&&!up.name){form.querySelector('.due').textContent='নাম লিখুন।';return}
@@ -567,11 +585,8 @@ app.addEventListener('click',ev=>{
 function register(){
  let done='';try{done=localStorage.getItem(KEY+'-reg')||''}catch(e){return}
  const hero=`<div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="#1d3fbf" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M45 58L72 14h16M55 60L86 28h9M63 29l12 10"/><path d="M14 58h46v10H14z" fill="#1d3fbf"/><path d="M22 40h26v18H22z" fill="#2b2f36" stroke="#2b2f36"/><path d="M16 36v22M16 36h18"/><g stroke="#222"><circle cx="30" cy="80" r="6"/><path d="M30 68v24M18 80h24M22 72l16 16M38 72L22 88"/><circle cx="66" cy="82" r="10"/></g></svg></div><h1>পাওয়ার টিলার হিসাব</h1><div class="orn">✦</div><p>জমি চাষ, জমা ও বাকির ডিজিটাল খাতা</p>`;
- if(done){
-  const w=document.createElement('div');w.className='done mid welcome';
-  w.innerHTML=`<div>${hero}<p>স্বাগতম, ${esc(info.owner||'')}</p></div>`;
-  w.onclick=()=>w.remove();document.body.append(w);setTimeout(()=>w.remove(),3000);return;
- }
+ const ss=(k,v)=>{try{return v===undefined?sessionStorage.getItem(k):sessionStorage.setItem(k,v)}catch(e){return null}};
+ if(done&&ss('tiller-open'))return;
  const box=document.createElement('div');box.className='done mid';document.body.append(box);
  const show=h=>box.innerHTML=`<div>${h}</div>`;
  let name='',phone='',pin='';
@@ -599,11 +614,19 @@ function register(){
  };
  show(`${hero}<button class="btn wide gold">ব্যবসা শুরু করুন</button>`);
  box.classList.add('welcome');
- box.querySelector('button').onclick=step2;
+ if(done)box.querySelector('p:last-of-type').textContent='স্বাগতম, '+(info.owner||'');
+ const next=()=>{box.style.display='';step2()};
+ box.querySelector('button').onclick=()=>{
+  ss('tiller-open','1');
+  if(done)return box.remove();
+  if(localStorage.getItem('tiller-uid'))return step2();
+  box.style.display='none';window.tillerReady=next;
+ };
+ if(!done&&ss('tiller-open')&&localStorage.getItem('tiller-uid'))step2();
 }
 function reportData(){
  const sum=(l,k)=>l.reduce((t,e)=>t+(e[k]||0),0),money=n=>'৳'+tk(n),all=()=>data.flatMap(x=>x.list);
- const costRow=c=>[`${c.date}  ${c.kind}  ${c.litre?bn(c.litre)+' লিটার':c.note||''}`,money(c.amt)];
+ const costRow=c=>[`${c.date}  ${c.kind}  ${c.litre?bn(c.litre)+' লিটার':c.note||''}`,money(c.amt)+(c.days||c.pay?` (দিলাম ${money(gave(c))})`:'')];
  const dues=()=>data.filter(x=>due(x)>0).map(x=>[`${x.name}  ${x.phone}`,money(due(x))]);
  if(tab==='khata'){
   const f=data.find(x=>x.id===cur);
@@ -611,7 +634,7 @@ function reportData(){
   if(!rview)return null;
   return ['লেনদেন রিপোর্ট',f.list.map(e=>[`${e.date}  ${e.bill?bn(e.area)+' শতক × '+money(e.rate):'জমা'}  ${e.note||''}`,(e.bill?'বিল ':'পেলাম ')+money(e.bill||e.paid)]).concat([['মোট বিল',money(sum(f.list,'bill'))],['মোট পেলাম',money(sum(f.list,'paid'))],['বর্তমান',dueText(due(f))]]),[`কৃষকের নামঃ ${f.name}`,`মোবাইলঃ ${f.phone||'-'}`]];
  }
- if(tab==='cash'){const i=sum(all(),'paid'),o=spentAll();return ['ক্যাশবাক্স রিপোর্ট',data.flatMap(x=>x.list.filter(e=>e.paid).map(e=>[`${e.date}  ${x.name} জমা`,'+'+money(e.paid)])).concat(costs.map(c=>[`${c.date}  ${c.kind} খরচ`,'−'+money(c.amt)]),[['মোট জমা',money(i)],['মোট খরচ',money(o)],['হাতে নগদ',(i<o?'−':'')+money(Math.abs(i-o))]])]}
+ if(tab==='cash'){const i=sum(all(),'paid'),o=cashSpent();return ['ক্যাশবাক্স রিপোর্ট',data.flatMap(x=>x.list.filter(e=>e.paid).map(e=>[`${e.date}  ${x.name} জমা`,'+'+money(e.paid)])).concat(costs.map(c=>[`${c.date}  ${c.kind} খরচ`,'−'+money(gave(c))]),[['মোট জমা',money(i)],['মোট খরচ',money(o)],['হাতে নগদ',(i<o?'−':'')+money(Math.abs(i-o))]])]}
  if(tab==='cost'){const l=folder?costs.filter(c=>folderOf(c.kind)===folder):costs;return [(folder||'সব খরচ')+' রিপোর্ট',l.map(costRow).concat([['মোট খরচ',money(sum(l,'amt'))]])]}
  if(mpage==='due')return ['বাকি হিসাব',dues().concat([['মোট বাকি',money(data.reduce((t,x)=>t+Math.max(due(x),0),0))]])];
  if(mpage==='report'){const b=sum(all(),'bill'),o=spentAll();return ['মালিকের রিপোর্ট',[['মোট কৃষক',bn(data.length)+' জন'],['মোট জমি চাষ',bn(sum(all(),'area')/kani)+' কানি'],['মোট বিল',money(b)],['মোট জমা',money(sum(all(),'paid'))],['মোট খরচ',money(o)],[b<o?'লোকসান':'লাভ (বাকিসহ)',money(Math.abs(b-o))]]]}
@@ -670,8 +693,9 @@ register();
 </script>
 <script type="module">
 const V='https://www.gstatic.com/firebasejs/10.14.1/';
-const gate=document.createElement('div');gate.className='done mid';gate.style.zIndex=60;
+const gate=document.createElement('div');gate.className='done mid';gate.style.zIndex=39;
 const L=localStorage,K='tiller-v1';
+const enter=()=>{gate.remove();const n=window.tillerReady;window.tillerReady=null;n?.()};
 const say=t=>{gate.innerHTML=`<div><p>${t}</p></div>`;document.body.append(gate)};
 if(!L.getItem('tiller-uid'))say('লোড হচ্ছে… প্রথমবার ইন্টারনেট লাগবে।');
 const [{initializeApp},A,F]=await Promise.all(['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(f=>import(V+f)));
@@ -711,20 +735,20 @@ function apply(c){
 const hasLocal=()=>read(K,[]).length||read(K+'-cost',[]).length;
 async function start(user){
  uid=user.uid;const owner=L.getItem('tiller-uid');
- if(owner===uid){gate.remove()}else say('হিসাব আনা হচ্ছে…');
+ if(owner===uid){enter()}else say('হিসাব আনা হচ্ছে…');
  try{
   const mark=L.getItem('tiller-sync-dirty');
   const c=await fetchCloud();
   if(owner===uid&&mark){ready=true;return push()}
   if(owner!==uid&&hasLocal()){
-   if(!c){L.setItem('tiller-uid',uid);L.setItem('tiller-sync-dirty','1');ready=true;gate.remove();return push()}
-   if(!(await choose())){L.setItem('tiller-uid',uid);L.setItem('tiller-sync-dirty','1');ready=true;gate.remove();return push()}
+   if(!c){L.setItem('tiller-uid',uid);L.setItem('tiller-sync-dirty','1');ready=true;enter();return push()}
+   if(!(await choose())){L.setItem('tiller-uid',uid);L.setItem('tiller-sync-dirty','1');ready=true;enter();return push()}
   }
   if(owner===uid&&L.getItem('tiller-sync-dirty')){ready=true;return push()}
   if(owner&&owner!==uid){L.removeItem(K+'-pin');L.removeItem(K+'-reg')}
   const changed=c||owner!==uid?apply(c):false;
   L.setItem('tiller-uid',uid);ready=true;
-  if(changed)location.reload();else gate.remove();
+  if(changed)location.reload();else enter();
  }catch(e){
   if(owner===uid){ready=true;status='অফলাইন';return}
   say('হিসাব আনা যায়নি। ইন্টারনেট দেখুন।<br><br><button class="btn" onclick="location.reload()">আবার চেষ্টা</button>');
