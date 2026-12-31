@@ -737,6 +737,16 @@ function apply(c){
 const hasLocal=()=>read(K,[]).length||read(K+'-cost',[]).length;
 async function start(user){
  uid=user.uid;const owner=L.getItem('tiller-uid');
+ if(L.getItem('tiller-new')){
+  /* নতুন অ্যাকাউন্ট: সরাসরি রেজিস্ট্রেশনে */
+  if(owner&&owner!==uid)['','-cost','-kani'].forEach(x=>L.removeItem(K+x));
+  ['-info','-pin','-reg','-info-old'].forEach(x=>L.removeItem(K+x));
+  L.setItem('tiller-uid',uid);
+  if(hasLocal())L.setItem('tiller-sync-dirty','1');else L.removeItem('tiller-sync-dirty');
+  L.removeItem('tiller-new');
+  try{sessionStorage.setItem('tiller-open','1')}catch(e){}
+  return location.reload();
+ }
  if(owner===uid){enter()}else say('হিসাব আনা হচ্ছে…');
  try{
   const mark=L.getItem('tiller-sync-dirty');
@@ -769,7 +779,8 @@ function login(){
  const why=e=>({'auth/invalid-credential':'ইমেইল বা পাসওয়ার্ড ভুল।','auth/email-already-in-use':'এই ইমেইলে অ্যাকাউন্ট আছে, লগইন করুন।','auth/network-request-failed':'ইন্টারনেট সংযোগ নেই।','auth/invalid-email':'ইমেইল ঠিক নয়।'}[e.code]||'হয়নি: '+e.code);
  f.onsubmit=ev=>{ev.preventDefault();err('অপেক্ষা করুন…');
   const fn=ev.submitter?.value==='up'?A.createUserWithEmailAndPassword:A.signInWithEmailAndPassword;
-  fn(auth,f.elements.m.value.trim(),f.elements.p.value).catch(e=>err(why(e)))};
+  if(fn===A.createUserWithEmailAndPassword)L.setItem('tiller-new','1');else L.removeItem('tiller-new');
+  fn(auth,f.elements.m.value.trim(),f.elements.p.value).catch(e=>{L.removeItem('tiller-new');err(why(e))})};
  f.querySelector('[data-f]').onclick=()=>{const m=f.elements.m.value.trim();if(!m)return err('আগে ইমেইল লিখুন।');A.sendPasswordResetEmail(auth,m).then(()=>err('রিসেট লিংক ইমেইলে পাঠানো হয়েছে। Spam ফোল্ডারও দেখুন।')).catch(e=>err(why(e)))};
 }
 A.onAuthStateChanged(auth,u=>u?start(u):login());
